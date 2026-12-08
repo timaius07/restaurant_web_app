@@ -1,11 +1,13 @@
 import { useState, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
 import { TenantProvider, useTenant } from './context/TenantContext';
 import { TenantAuthProvider } from './context/TenantAuthContext';
 import { RolesProvider } from './context/RolesContext';
+import { SuperadminAuthProvider } from './context/SuperadminAuthContext';
+import { hasRecoveryParamsInUrl } from './services/supabaseTenantAuth';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import Sidebar from './components/layout/Sidebar';
 import Topbar from './components/layout/Topbar';
@@ -30,6 +32,12 @@ const RolesPermisos = lazy(() => import('./pages/RolesPermisos'));
 const MetodosPago = lazy(() => import('./pages/MetodosPago'));
 const Configuracion = lazy(() => import('./pages/Configuracion'));
 const Reportes = lazy(() => import('./pages/Reportes'));
+const SuperadminLogin = lazy(() => import('./pages/SuperadminLogin'));
+const SuperadminDashboard = lazy(() => import('./pages/SuperadminDashboard'));
+const SuperadminTenants = lazy(() => import('./pages/SuperadminTenants'));
+const SuperadminTenantCreate = lazy(() => import('./pages/SuperadminTenantCreate'));
+const SuperadminTenantDetail = lazy(() => import('./pages/SuperadminTenantDetail'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 
 import './styles/globals.css';
 
@@ -146,6 +154,16 @@ function TenantRoutes() {
   );
 }
 
+function RootRoute() {
+  const location = useLocation();
+
+  if (hasRecoveryParamsInUrl(location.hash, location.search)) {
+    return <Navigate to="/reset-password" replace />;
+  }
+
+  return <LandingPortal />;
+}
+
 export default function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -155,29 +173,32 @@ export default function App() {
             <Toaster position="top-right" toastOptions={{
               style: { background: 'var(--bg-card)', color: 'var(--text-primary)', border: '1px solid var(--border)' },
               success: { iconTheme: { primary: 'var(--success)', secondary: '#fff' } },
-              error:   { iconTheme: { primary: 'var(--danger)',  secondary: '#fff' } },
+              error:   { iconTheme: { primary: 'var(--danger)', secondary: '#fff' } },
             }} />
             <Suspense fallback={<PageLoader />}>
               <Routes>
-                {/* Landing / Portal de acceso para seleccionar o ingresar soda */}
-                <Route path="/" element={<LandingPortal />} />
-
-              {/* Rutas con Tenant Slug: ej /sodalatica/login, /sodalatica/dashboard */}
-              <Route path="/:tenantSlug/*" element={<TenantWrapper />}>
-                <Route path="*" element={<TenantRoutes />} />
-              </Route>
-
-              {/* Redirecciones de conveniencia hacia el tenant por defecto (sodalatica) */}
-              <Route path="/login"       element={<Navigate to="/sodalatica/login" replace />} />
-              <Route path="/dashboard"   element={<Navigate to="/sodalatica/dashboard" replace />} />
-              <Route path="/mesas"       element={<Navigate to="/sodalatica/mesas" replace />} />
-              <Route path="/pedidos"     element={<Navigate to="/sodalatica/pedidos" replace />} />
-              <Route path="/facturacion" element={<Navigate to="/sodalatica/facturacion" replace />} />
-              <Route path="*"            element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </AppProvider>
-      </AuthProvider>
+                <Route path="/superadmin/*" element={
+                  <SuperadminAuthProvider>
+                    <Outlet />
+                  </SuperadminAuthProvider>
+                }>
+                  <Route path="login" element={<SuperadminLogin />} />
+                  <Route path="dashboard" element={<SuperadminDashboard />} />
+                  <Route path="tenants" element={<SuperadminTenants />} />
+                  <Route path="tenants/new" element={<SuperadminTenantCreate />} />
+                  <Route path="tenants/:slug" element={<SuperadminTenantDetail />} />
+                </Route>
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/" element={<RootRoute />} />
+                <Route path="/:tenantSlug/*" element={<TenantWrapper />}>
+                  <Route path="*" element={<TenantRoutes />} />
+                </Route>
+                <Route path="/login" element={<Navigate to="/sodalatica/login" replace />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </AppProvider>
+        </AuthProvider>
       </TenantAuthProvider>
     </BrowserRouter>
   );

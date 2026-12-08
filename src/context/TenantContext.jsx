@@ -1,5 +1,5 @@
 import { logError, logWarning } from '../services/loggerService';
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { setTenantSlug, api } from '../services/apiService';
 
@@ -21,52 +21,76 @@ export function TenantProvider({ children }) {
     if (routeSlug && routeSlug !== slug) {
       setSlugState(routeSlug);
     }
-  }, [routeSlug]);
+  }, [routeSlug, slug]);
+
+  const markTenantInactive = useCallback((msg = 'Soda no encontrada o inactiva') => {
+    setTenantError(msg);
+    setLoadingTenant(false);
+  }, []);
+
+  const revalidateTenant = useCallback(async ({ silent = false } = {}) => {
+    if (!slug) {
+      setLoadingTenant(false);
+      return false;
+    }
+
+    if (!silent) setLoadingTenant(true);
+    try {
+      const data = await api.get(`/public/tenant/info/${slug}`);
+      setTenantError(null);
+      setTenantInfo(data);
+      setLoadingTenant(false);
+      return true;
+    } catch (err) {
+      console.warn(`Info del tenant '${slug}':`, err.message);
+      const errMsg = (err.response?.error || err.originalMessage || err.message || '').toLowerCase();
+      if (
+        err.tenantInactive ||
+        err.response?.tenantInactive ||
+        errMsg.includes('soda no encontrada') ||
+        errMsg.includes('tenant no encontrado') ||
+        errMsg.includes('inactiva')
+      ) {
+        setTenantError('Soda no encontrada o inactiva');
+        setLoadingTenant(false);
+        return false;
+      }
+      // Si el backend es una versión previa o error temporal, usar fallback solo si no teníamos info
+      setTenantInfo(prev => prev || {
+        slug,
+        nombre: slug.charAt(0).toUpperCase() + slug.slice(1),
+        workflow_type: 'estandar'
+      });
+      setLoadingTenant(false);
+      return true;
+    }
+  }, [slug]);
 
   useEffect(() => {
     if (!slug) {
       setLoadingTenant(false);
       return;
     }
-
     setTenantSlug(slug);
+    revalidateTenant({ silent: false });
+  }, [slug, revalidateTenant]);
 
-    let isMounted = true;
-    async function fetchTenantDetails() {
-      setLoadingTenant(true);
-      setTenantError(null);
-      try {
-        const data = await api.get(`/public/tenant/info/${slug}`);
-        if (isMounted) {
-          setTenantInfo(data);
-          setLoadingTenant(false);
-        }
-      } catch (err) {
-        if (isMounted) {
-          console.warn(`Info del tenant '${slug}':`, err.message);
-          // Solo marcar error si la API respondió explícitamente que la soda no existe
-          const errMsg = (err.response?.error || err.message || '').toLowerCase();
-          if (errMsg.includes('soda no encontrada') || errMsg.includes('tenant no encontrado') || errMsg.includes('inactiva')) {
-            setTenantError('Soda no encontrada o inactiva');
-          } else {
-            // Si el backend es una versión previa o no tiene el endpoint público montado, usar fallback no bloqueante
-            setTenantInfo({
-              slug,
-              nombre: slug.charAt(0).toUpperCase() + slug.slice(1), // Capitalizar primera letra
-              workflow_type: 'estandar'
-            });
-          }
-          setLoadingTenant(false);
-        }
-      }
+  // Revalidar estado del tenant al navegar a /login (ej. al cerrar sesión o cambiar de usuario)
+  useEffect(() => {
+    if (!slug) return;
+    if (location.pathname.endsWith('/login')) {
+      revalidateTenant({ silent: true });
     }
+  }, [location.pathname, slug, revalidateTenant]);
 
-    fetchTenantDetails();
-
-    return () => {
-      isMounted = false;
+  // Escuchar notificación global cuando la API detecta que el tenant fue deshabilitado
+  useEffect(() => {
+    const handleTenantInactive = (ev) => {
+      markTenantInactive(ev?.detail?.message || 'Soda no encontrada o inactiva');
     };
-  }, [slug]);
+    window.addEventListener('ticomenu:tenant-inactive', handleTenantInactive);
+    return () => window.removeEventListener('ticomenu:tenant-inactive', handleTenantInactive);
+  }, [markTenantInactive]);
 
   const tenantPath = (subpath = '') => {
     const cleanSub = subpath.startsWith('/') ? subpath : `/${subpath}`;
@@ -88,7 +112,9 @@ export function TenantProvider({ children }) {
       loadingTenant,
       tenantError,
       tenantPath,
-      changeTenant
+      changeTenant,
+      revalidateTenant,
+      markTenantInactive
     }}>
       {children}
     </TenantContext.Provider>
@@ -106,7 +132,9 @@ export function useTenant() {
         loadingTenant: false,
         tenantError: 'No hay tenant seleccionado',
         tenantPath: (subpath = '') => subpath,
-        changeTenant: () => {}
+        changeTenant: () => {},
+        revalidateTenant: async () => false,
+        markTenantInactive: () => {}
       };
     }
     return {
@@ -115,7 +143,9 @@ export function useTenant() {
       loadingTenant: false,
       tenantError: null,
       tenantPath: (subpath = '') => `/${fallbackSlug}${subpath.startsWith('/') ? subpath : '/' + subpath}`,
-      changeTenant: () => {}
+      changeTenant: () => {},
+      revalidateTenant: async () => true,
+      markTenantInactive: () => {}
     };
   }
   return context;

@@ -29,19 +29,9 @@ export default function ColaComandas() {
 
       // Si el pedido está marcado como Servido, no debe mostrarse a menos que tenga productos nuevos agregados que requieran cocina
       if (p.estado === 'Servido') {
-        let servidosIds = servidosMap[p.id];
-        if (!servidosIds) {
-          // Si el pedido ya está en Servido pero no tiene registro local, se consideran servidos sus ítems de cocina actuales
-          servidosIds = itemsCocina.map(d => d.id);
-          setServidosMap(prev => ({ ...prev, [p.id]: servidosIds }));
-        }
-
+        const servidosIds = servidosMap[p.id] || itemsCocina.map(d => d.id);
         const hayItemsNuevos = itemsCocina.some(d => !servidosIds.includes(d.id));
         if (!hayItemsNuevos) {
-          // Si tenía notificarCocina activo por algún producto que no va a cocina (ej: refresco), limpiarlo
-          if (p.notificarCocina) {
-            updatePedido(p.id, { notificarCocina: false });
-          }
           return false;
         }
       }
@@ -128,15 +118,7 @@ export default function ColaComandas() {
             if (detalles.length === 0) return null;
 
             // Determinar cuáles ítems ya fueron servidos y cuáles son nuevos
-            const servidosMap = getServidosMap();
-            let servidosIds = servidosMap[pedido.id];
-            if (!servidosIds) {
-              servidosIds = (pedido.estado === 'Servido') ? detalles.map(d => d.id) : [];
-              if (pedido.estado === 'Servido') {
-                servidosMap[pedido.id] = servidosIds;
-                saveServidosMap(servidosMap);
-              }
-            }
+            const servidosIds = servidosMap[pedido.id] || (pedido.estado === 'Servido' ? detalles.map(d => d.id) : []);
 
             const itemsServidos = detalles.filter(d => servidosIds.includes(d.id));
             const itemsNuevos   = detalles.filter(d => !servidosIds.includes(d.id));

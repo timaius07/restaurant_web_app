@@ -23,7 +23,7 @@ const AVATAR_BG_COLORS = [
 
 export default function Login() {
   const { loginWithPin, getPublicUsers } = useAuth();
-  const { tenantSlug, tenantInfo, loadingTenant, tenantError, tenantPath } = useTenant();
+  const { tenantSlug, tenantInfo, loadingTenant, tenantError, tenantPath, revalidateTenant, markTenantInactive } = useTenant();
   const { roles, loadingRoles } = useRoles();
   const navigate = useNavigate();
 
@@ -51,9 +51,13 @@ export default function Login() {
       const users = await getPublicUsers();
       setUsersList(users || []);
       fetchedSlugRef.current = tenantSlug;
-    } catch {
+    } catch (err) {
       setUsersList([]);
       fetchedSlugRef.current = null;
+      const errMsg = (err?.response?.error || err?.originalMessage || err?.message || '').toLowerCase();
+      if (err?.tenantInactive || err?.response?.tenantInactive || errMsg.includes('soda no encontrada') || errMsg.includes('soda inactiva')) {
+        markTenantInactive();
+      }
     } finally {
       setLoadingUsers(false);
       fetchingRef.current = false;
@@ -63,7 +67,11 @@ export default function Login() {
   useEffect(() => {
     if (!loadingTenant && tenantSlug && !tenantError) {
       if (fetchedSlugRef.current === tenantSlug) return;
-      loadUsers();
+      revalidateTenant({ silent: true }).then((isActive) => {
+        if (isActive !== false) {
+          loadUsers();
+        }
+      });
     }
   }, [tenantSlug, tenantError, loadingTenant]);
 
@@ -180,6 +188,10 @@ export default function Login() {
       userLockMapRef.current.delete(selectedUser.id);
       toast.success(`¡Bienvenido/a, ${result.user.nombre}!`);
       navigate(tenantPath('/'));
+    } else if (result.tenantInactive) {
+      setPin('');
+      setSelectedUser(null);
+      markTenantInactive();
     } else {
       setPin('');
       setErrorMessage(result.error || 'PIN incorrecto');

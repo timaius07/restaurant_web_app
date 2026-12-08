@@ -31,15 +31,19 @@ export default function Barra() {
 
   const handleSave = async () => {
     if (!form.numeroBarra) return toast.error('Ingresá el número de barra');
-    if (modal === 'add') {
-      if (barras.find(b => String(b.numeroBarra) === String(form.numeroBarra))) return toast.error('Ese número ya existe');
-      await addBarra({ ...form, numeroBarra: Number(form.numeroBarra), capacidad: Number(form.capacidad) });
-      toast.success('Barra creada');
-    } else {
-      await updateBarra(selected.id, { ...form, numeroBarra: Number(form.numeroBarra), capacidad: Number(form.capacidad) });
-      toast.success('Barra actualizada');
+    try {
+      if (modal === 'add') {
+        if (barras.find(b => String(b.numeroBarra) === String(form.numeroBarra))) return toast.error('Ese número ya existe');
+        await addBarra({ ...form, numeroBarra: Number(form.numeroBarra), capacidad: Number(form.capacidad) });
+        toast.success('Barra creada');
+      } else {
+        await updateBarra(selected.id, { ...form, numeroBarra: Number(form.numeroBarra), capacidad: Number(form.capacidad) });
+        toast.success('Barra actualizada');
+      }
+      setModal(null);
+    } catch (err) {
+      toast.error(err.message || 'No se pudo guardar la barra');
     }
-    setModal(null);
   };
 
   const handleDelete = async (id) => {

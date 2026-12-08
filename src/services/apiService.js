@@ -134,6 +134,21 @@ async function executeRequest(method, endpoint, data = null, options = {}) {
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
 
+      // Si el tenant está inactivo o fue deshabilitado, notificar globalmente para bloquear acceso
+      const lowerApiErr = (errData.error || '').toLowerCase();
+      const isTenantInactive = Boolean(
+        errData.tenantInactive ||
+        ((res.status === 403 || res.status === 404) &&
+          (lowerApiErr.includes('soda no encontrada') || lowerApiErr.includes('soda inactiva')))
+      );
+
+      if (isTenantInactive && typeof window !== 'undefined') {
+        localStorage.removeItem('session');
+        window.dispatchEvent(new CustomEvent('ticomenu:tenant-inactive', {
+          detail: { message: errData.error || 'Soda no encontrada o inactiva' }
+        }));
+      }
+
       // Si la sesión de terminal fue revocada por el administrador, redirigir al portal de inicio
       if (res.status === 401 && errData.sessionRevoked && typeof window !== 'undefined') {
         localStorage.removeItem('session');
@@ -150,6 +165,7 @@ async function executeRequest(method, endpoint, data = null, options = {}) {
       error.response = errData;
       error.status = res.status;
       error.originalMessage = errData.error;
+      error.tenantInactive = isTenantInactive;
 
       // Registrar error HTTP en LaunchDarkly
       logError(error, {

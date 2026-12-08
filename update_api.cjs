@@ -928,6 +928,13 @@ router.post('/', requireRole('Admin', 'Cajero'), async (req, res, next) => {
       [pedidoId, metodoPagoId, parsedClienteId, numeroFactura, subtotal, impuestos, total]
     );
 
+    if (parsedClienteId) {
+      await conn.query(
+        'UPDATE pedidos SET clienteId = ? WHERE id = ?',
+        [parsedClienteId, pedidoId]
+      );
+    }
+
     const facturaId = result.insertId;
     const insertedDetalles = [];
 
@@ -1031,7 +1038,7 @@ router.post('/', async (req, res, next) => {
 
 router.put('/:id', async (req, res, next) => {
   try {
-    const { estado, notificarCocina } = req.body;
+    const { estado, notificarCocina, clienteId } = req.body;
     const updates = [];
     const values = [];
     if (estado !== undefined) {
@@ -1041,6 +1048,10 @@ router.put('/:id', async (req, res, next) => {
     if (notificarCocina !== undefined) {
       updates.push('notificarCocina = ?');
       values.push(notificarCocina ? 1 : 0);
+    }
+    if (clienteId !== undefined) {
+      updates.push('clienteId = ?');
+      values.push(clienteId ? Number(clienteId) : null);
     }
     if (updates.length > 0) {
       values.push(req.params.id);

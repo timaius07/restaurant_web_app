@@ -77,9 +77,9 @@ export function AuthProvider({ children }) {
           }
         }
       } catch (err) {
-        // Si el servidor indica que el token expiró, no es válido o usuario inactivo
-        if (err.status === 401 || err.statusCode === 401) {
-          console.warn('Sesión no autorizada en servidor (/auth/me)');
+        // Si el servidor indica que el token expiró, no es válido, usuario inactivo o tenant inactivo
+        if (err.status === 401 || err.statusCode === 401 || err.status === 403 || err.tenantInactive) {
+          console.warn('Sesión no autorizada o soda inactiva (/auth/me)');
           if (isMounted) {
             setUser(null);
           }
@@ -94,7 +94,15 @@ export function AuthProvider({ children }) {
 
     validateSession();
 
-    return () => { isMounted = false; };
+    const handleTenantInactive = () => {
+      if (isMounted) setUser(null);
+    };
+    window.addEventListener('ticomenu:tenant-inactive', handleTenantInactive);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('ticomenu:tenant-inactive', handleTenantInactive);
+    };
   }, []);
 
   // Monitor de inactividad de 60 minutos
@@ -179,7 +187,8 @@ export function AuthProvider({ children }) {
         lockSeconds: res.lockSeconds || 0,
         attemptsLeft: res.attemptsLeft !== undefined ? res.attemptsLeft : null,
         blocked: !!res.blocked,
-        contact: res.contact || null
+        contact: res.contact || null,
+        tenantInactive: !!(err.tenantInactive || res.tenantInactive)
       };
     }
   };

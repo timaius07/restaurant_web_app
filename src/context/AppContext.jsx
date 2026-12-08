@@ -444,9 +444,13 @@ export function AppProvider({ children }) {
     // Re-fetch details to see if fully billed
     const updatedDetalles = await api.get(`/pedidos/${pedidoId}/detalles`);
     const allBilled = updatedDetalles && updatedDetalles.length > 0 && updatedDetalles.every(d => (d.cantidadFacturada || 0) >= d.cantidad);
+    const parsedClienteId = clienteId ? Number(clienteId) : null;
 
     if (allBilled) {
-      await api.put(`/pedidos/${pedidoId}`, { estado: 'Pagado' });
+      await api.put(`/pedidos/${pedidoId}`, {
+        estado: 'Pagado',
+        ...(parsedClienteId ? { clienteId: parsedClienteId } : {})
+      });
       const pedido = pedidos.find(p => Number(p.id) === Number(pedidoId));
       if (pedido) {
         if (pedido.tipoPedido === 'Barra' && pedido.barraId) {
@@ -454,6 +458,11 @@ export function AppProvider({ children }) {
         } else if (pedido.tipoPedido === 'Local' && pedido.mesaId) {
           await setMesaEstado(pedido.mesaId, 'Libre');
         }
+      }
+    } else if (parsedClienteId) {
+      const pedido = pedidos.find(p => Number(p.id) === Number(pedidoId));
+      if (!pedido || Number(pedido.clienteId) !== parsedClienteId) {
+        await api.put(`/pedidos/${pedidoId}`, { clienteId: parsedClienteId });
       }
     }
     

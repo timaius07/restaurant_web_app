@@ -205,7 +205,11 @@ export default function Facturacion() {
   const handleClienteChange = async (newId) => {
     setSelectedClienteId(newId);
     if (selectedPedido) {
-      await updatePedido(selectedPedido.id, { clienteId: Number(newId) || newId });
+      try {
+        await updatePedido(selectedPedido.id, { clienteId: Number(newId) || newId });
+      } catch (err) {
+        console.error('Error al actualizar cliente del pedido:', err);
+      }
     }
   };
 
