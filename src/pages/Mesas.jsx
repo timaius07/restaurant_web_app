@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -13,7 +13,7 @@ import './Mesas.css';
 const ESTADOS = ['Libre', 'Ocupada', 'Reservada'];
 
 export default function Mesas() {
-  const { mesas, addMesa, updateMesa, deleteMesa, crearPedido, pedidos, clientes, usuarios } = useApp();
+  const { mesas, addMesa, updateMesa, deleteMesa, crearPedido, pedidos, clientes, usuarios, syncOperationalData } = useApp();
   const { user, hasRole, canAccess } = useAuth();
   const { tenantPath } = useTenant();
   const navigate = useNavigate();
@@ -26,7 +26,24 @@ export default function Mesas() {
 
   const openAdd = () => { setForm({ numeroMesa: '', capacidad: 2, estado: 'Libre' }); setModal('add'); };
   const openEdit = (m) => { setSelected(m); setForm({ numeroMesa: m.numeroMesa, capacidad: m.capacidad, estado: m.estado }); setModal('edit'); };
-  const openPedido = (m) => { setSelected(m); setPedidoForm({ clienteId: clientes[0]?.id || '' }); setModal('pedido'); };
+  useEffect(() => {
+    syncOperationalData();
+  }, [syncOperationalData]);
+
+  const openPedido = async (m) => {
+    const fresh = await syncOperationalData();
+    const freshMesa = fresh?.mesas?.find(item => Number(item.id) === Number(m.id)) || m;
+    const activeOrder = fresh?.pedidos?.find(
+      p => Number(p.mesaId) === Number(m.id) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado)
+    );
+    if (freshMesa.estado === 'Ocupada' || activeOrder) {
+      toast.error(`La Mesa ${freshMesa.numeroMesa} ya tiene un pedido activo. Estado actualizado.`);
+      return;
+    }
+    setSelected(freshMesa);
+    setPedidoForm({ clienteId: clientes[0]?.id || '' });
+    setModal('pedido');
+  };
 
   const handleSave = async () => {
     if (!form.numeroMesa) return toast.error('Ingresá el número de mesa');
@@ -55,10 +72,20 @@ export default function Mesas() {
   };
 
   const handleCrearPedido = async () => {
-    const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId);
-    toast.success(`Pedido abierto en Mesa ${selected.numeroMesa}`);
-    setModal(null);
-    navigate(tenantPath(`/pedidos/${pedido.id}`));
+    try {
+      const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId);
+      toast.success(`Pedido abierto en Mesa ${selected.numeroMesa}`);
+      setModal(null);
+      navigate(tenantPath(`/pedidos/${pedido.id}`));
+    } catch (err) {
+      if (err.status === 409) {
+        toast.error(err.message || `La Mesa ${selected.numeroMesa} ya tiene un pedido activo.`);
+        setModal(null);
+        await syncOperationalData();
+        return;
+      }
+      toast.error(err.message || 'No se pudo abrir el pedido');
+    }
   };
 
   const mesasActivas = mesas.filter(m => m.activo !== 0 && m.activo !== false);

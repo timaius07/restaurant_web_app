@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -13,7 +13,7 @@ import './Barra.css';
 const ESTADOS = ['Libre', 'Ocupada', 'Reservada'];
 
 export default function Barra() {
-  const { barras, addBarra, updateBarra, deleteBarra, crearPedido, pedidos, clientes, usuarios } = useApp();
+  const { barras, addBarra, updateBarra, deleteBarra, crearPedido, pedidos, clientes, usuarios, syncOperationalData } = useApp();
   const { user, hasRole, canAccess } = useAuth();
   const { tenantPath } = useTenant();
   const navigate = useNavigate();
@@ -25,9 +25,26 @@ export default function Barra() {
   const [pedidoForm, setPedidoForm] = useState({ clienteId: '1' });
   const [mostrarInactivas, setMostrarInactivas] = useState(false);
 
+  useEffect(() => {
+    syncOperationalData();
+  }, [syncOperationalData]);
+
   const openAdd = () => { setForm({ numeroBarra: '', capacidad: 2, estado: 'Libre' }); setModal('add'); };
   const openEdit = (b) => { setSelected(b); setForm({ numeroBarra: b.numeroBarra, capacidad: b.capacidad, estado: b.estado }); setModal('edit'); };
-  const openPedido = (b) => { setSelected(b); setPedidoForm({ clienteId: clientes[0]?.id || '' }); setModal('pedido'); };
+  const openPedido = async (b) => {
+    const fresh = await syncOperationalData();
+    const freshBarra = fresh?.barras?.find(item => Number(item.id) === Number(b.id)) || b;
+    const activeOrder = fresh?.pedidos?.find(
+      p => Number(p.barraId) === Number(b.id) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado)
+    );
+    if (freshBarra.estado === 'Ocupada' || activeOrder) {
+      toast.error(`La Barra ${freshBarra.numeroBarra} ya tiene un pedido activo. Estado actualizado.`);
+      return;
+    }
+    setSelected(freshBarra);
+    setPedidoForm({ clienteId: clientes[0]?.id || '' });
+    setModal('pedido');
+  };
 
   const handleSave = async () => {
     if (!form.numeroBarra) return toast.error('Ingresá el número de barra');
@@ -65,10 +82,20 @@ export default function Barra() {
   };
 
   const handleCrearPedido = async () => {
-    const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId, 'Barra');
-    toast.success(`Pedido abierto en Barra ${selected.numeroBarra}`);
-    setModal(null);
-    navigate(tenantPath(`/pedidos/${pedido.id}`));
+    try {
+      const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId, 'Barra');
+      toast.success(`Pedido abierto en Barra ${selected.numeroBarra}`);
+      setModal(null);
+      navigate(tenantPath(`/pedidos/${pedido.id}`));
+    } catch (err) {
+      if (err.status === 409) {
+        toast.error(err.message || `La Barra ${selected.numeroBarra} ya tiene un pedido activo.`);
+        setModal(null);
+        await syncOperationalData();
+        return;
+      }
+      toast.error(err.message || 'No se pudo abrir el pedido');
+    }
   };
 
   const barrasActivas = (barras || []).filter(b => b.activo !== 0 && b.activo !== false);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/apiService';
 import { logError } from '../services/loggerService';
 
@@ -70,6 +70,39 @@ export function AppProvider({ children }) {
     return { ...BUSINESS_SETTINGS_DEFAULT, ...uiSettings };
   });
   const [loading, setLoading] = useState(true);
+  const syncInFlightRef = useRef(false);
+
+  // Sincronización ligera de datos operativos en tiempo real (mesas, barras, pedidos y detalles activos)
+  const syncOperationalData = useCallback(async () => {
+    if (!user || syncInFlightRef.current) return null;
+    syncInFlightRef.current = true;
+    try {
+      const [m, b, ped] = await Promise.all([
+        api.get('/mesas'),
+        api.get('/barras'),
+        api.get('/pedidos'),
+      ]);
+      setMesas(m);
+      setBarras(b);
+      setPedidos(ped);
+
+      const activePedidos = ped.filter(p => ['Abierto', 'Preparando', 'Servido'].includes(p.estado));
+      if (activePedidos.length > 0) {
+        const detallesResults = await Promise.all(
+          activePedidos.map(pedido => api.get(`/pedidos/${pedido.id}/detalles`))
+        );
+        setDetallePedidos(detallesResults.flat());
+      } else {
+        setDetallePedidos([]);
+      }
+      return { mesas: m, barras: b, pedidos: ped };
+    } catch (err) {
+      logError(err, { context: 'AppContext_syncOperationalData' });
+      return null;
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, [user]);
 
   // Carga los datos operativos que se refrescan periódicamente (pedidos, mesas, etc.)
   // NO incluye usuarios ni configuración — esos se cargan por separado al iniciar sesión.
@@ -162,6 +195,32 @@ export function AppProvider({ children }) {
     }
   }, [user, reload, loadStaticData]);
 
+  // Sincronización automática entre dispositivos (polling cada 10s + al enfocar/volver a la pestaña)
+  useEffect(() => {
+    if (!user) return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncOperationalData();
+      }
+    };
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncOperationalData();
+      }
+    }, 10000);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [user, syncOperationalData]);
+
   // Settings
   const updateSettings = async (changes) => {
     // Separar cambios de UI vs negocio
@@ -251,39 +310,17 @@ export function AppProvider({ children }) {
       clienteId,
       tipoPedido
     });
-    if (tipoPedido === 'Local' && mesaId) {
-      await setMesaEstado(mesaId, 'Ocupada');
-    } else if (tipoPedido === 'Barra' && mesaId) {
-      await setBarraEstado(mesaId, 'Ocupada');
-    } else {
-      await reload();
-    }
+    await syncOperationalData();
     return pedido;
   };
 
   const updatePedido = async (id, data) => {
-    const pedido = pedidos.find(p => Number(p.id) === Number(id));
     await api.put(`/pedidos/${id}`, data);
-    if (data.estado && ['Cancelado', 'Pagado'].includes(data.estado)) {
-      if (pedido.tipoPedido === 'Barra' && pedido.barraId) {
-        await setBarraEstado(pedido.barraId, 'Libre');
-      } else if (pedido.tipoPedido === 'Local' && pedido.mesaId) {
-        await setMesaEstado(pedido.mesaId, 'Libre');
-      }
-    }
     await reload();
   };
 
   const cancelarPedido = async (id) => {
-    const pedido = pedidos.find(p => Number(p.id) === Number(id));
     await api.put(`/pedidos/${id}`, { estado: 'Cancelado' });
-    if (pedido) {
-      if (pedido.tipoPedido === 'Barra' && pedido.barraId) {
-        await setBarraEstado(pedido.barraId, 'Libre');
-      } else if (pedido.mesaId) {
-        await setMesaEstado(pedido.mesaId, 'Libre');
-      }
-    }
     await reload();
   };
 
@@ -555,7 +592,7 @@ export function AppProvider({ children }) {
       addMetodoPago, updateMetodoPago, deleteMetodoPago,
       getUsuarios, addUsuario, updateUsuario, deleteUsuario,
       updateSettings, logAuditAction,
-      reload, loadStaticData,
+      reload, syncOperationalData, loadStaticData,
     }}>
       {children}
     </AppContext.Provider>

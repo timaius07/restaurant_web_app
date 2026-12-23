@@ -259,7 +259,7 @@ export default function DetallePedido() {
       cancelButtonText: 'Volver'
     });
     if (!confirmed) return;
-    cancelarPedido(id);
+    await cancelarPedido(id);
     toast.error('Pedido cancelado');
     navigate(tenantPath('/pedidos'));
   };
