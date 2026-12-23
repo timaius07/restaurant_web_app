@@ -36,7 +36,9 @@ export default function Topbar({ collapsed, onMenuToggle }) {
       <div className="topbar-center">
         <span className="topbar-title">{displayName}</span>
         {tenantSlug && (
-          <span style={{
+          <span
+            className="topbar-tenant-badge"
+            style={{
             fontSize: '0.75rem',
             background: 'rgba(231, 164, 31, 0.15)',
             color: '#E7A41F',

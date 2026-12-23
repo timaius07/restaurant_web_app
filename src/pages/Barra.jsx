@@ -7,7 +7,7 @@ import { Plus, Edit2, Trash2, Users, Utensils, HandPlatter, User, Beer, RotateCc
 import Modal from '../components/ui/Modal';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import toast from 'react-hot-toast';
-import { confirmDialog } from '../utils/sweetAlert';
+import { confirmDialog, alertDialog } from '../utils/sweetAlert';
 import './Barra.css';
 
 const ESTADOS = ['Libre', 'Ocupada', 'Reservada'];
@@ -38,7 +38,11 @@ export default function Barra() {
       p => Number(p.barraId) === Number(b.id) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado)
     );
     if (freshBarra.estado === 'Ocupada' || activeOrder) {
-      toast.error(`La Barra ${freshBarra.numeroBarra} ya tiene un pedido activo. Estado actualizado.`);
+      await alertDialog({
+        title: `Barra ${freshBarra.numeroBarra} ocupada`,
+        text: 'Esta barra ya tiene un pedido activo en otro dispositivo. Se ha actualizado el estado en pantalla.',
+        icon: 'warning',
+      });
       return;
     }
     setSelected(freshBarra);
@@ -89,24 +93,38 @@ export default function Barra() {
       navigate(tenantPath(`/pedidos/${pedido.id}`));
     } catch (err) {
       if (err.status === 409) {
-        toast.error(err.message || `La Barra ${selected.numeroBarra} ya tiene un pedido activo.`);
         setModal(null);
         await syncOperationalData();
+        await alertDialog({
+          title: `Barra ${selected.numeroBarra} ocupada`,
+          text: err.message || 'Esta barra ya tiene un pedido activo. Se actualizó el estado en pantalla.',
+          icon: 'warning',
+        });
         return;
       }
-      toast.error(err.message || 'No se pudo abrir el pedido');
+      await alertDialog({
+        title: 'No se pudo abrir el pedido',
+        text: err.message || 'Ocurrió un error al crear el pedido. Intenta nuevamente.',
+        icon: 'error',
+        isDanger: true,
+      });
     }
   };
+
+  const getPedidoActivo = (barraId) =>
+    pedidos.find(p => Number(p.barraId) === Number(barraId) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado));
+
+  const getEffectiveEstado = (barra) => (getPedidoActivo(barra.id) ? 'Ocupada' : barra.estado);
 
   const barrasActivas = (barras || []).filter(b => b.activo !== 0 && b.activo !== false);
   const barrasInactivas = (barras || []).filter(b => b.activo === 0 || b.activo === false);
   const barrasVisibles = mostrarInactivas ? (barras || []) : barrasActivas;
   const sorted = [...barrasVisibles].sort((a, b) => a.numeroBarra - b.numeroBarra);
-  const filteredBarras = sorted.filter(b => filterEstado === 'Todas' || b.estado === filterEstado);
+  const filteredBarras = sorted.filter(b => filterEstado === 'Todas' || getEffectiveEstado(b) === filterEstado);
 
-  const countLibres = barrasActivas.filter(b => b.estado === 'Libre').length;
-  const countOcupadas = barrasActivas.filter(b => b.estado === 'Ocupada').length;
-  const countReservadas = barrasActivas.filter(b => b.estado === 'Reservada').length;
+  const countLibres = barrasActivas.filter(b => getEffectiveEstado(b) === 'Libre').length;
+  const countOcupadas = barrasActivas.filter(b => getEffectiveEstado(b) === 'Ocupada').length;
+  const countReservadas = barrasActivas.filter(b => getEffectiveEstado(b) === 'Reservada').length;
 
   return (
     <div className="page-container animate-fade">
@@ -173,7 +191,8 @@ export default function Barra() {
       {/* Barras Grid */}
       <div className="mesas-grid-stitch">
         {filteredBarras.map(barra => {
-          const pedidoActivo = pedidos.find(p => p.barraId === barra.id && ['Abierto', 'Preparando', 'Servido'].includes(p.estado));
+          const pedidoActivo = getPedidoActivo(barra.id);
+          const estadoEfectivo = pedidoActivo ? 'Ocupada' : barra.estado;
 
           let horaLlegada = null;
           let minutosTranscurridos = null;
@@ -185,7 +204,7 @@ export default function Barra() {
           }
 
           const meseroUsername = pedidoActivo
-            ? (usuarios.find(u => u.id === pedidoActivo.usuarioId)?.username || null)
+            ? (usuarios.find(u => Number(u.id) === Number(pedidoActivo.usuarioId))?.username || null)
             : null;
 
           const esInactiva = barra.activo === 0 || barra.activo === false;
@@ -194,14 +213,14 @@ export default function Barra() {
           return (
             <div
               key={barra.id}
-              className={`mesa-card-stitch estado-${barra.estado.toLowerCase()}${esInactiva ? ' mesa-inactiva' : ''}`}
+              className={`mesa-card-stitch estado-${estadoEfectivo.toLowerCase()}${esInactiva ? ' mesa-inactiva' : ''}`}
               onClick={() => {
-                if (barra.estado === 'Libre' && canAccess('/barra')) openPedido(barra);
-                else if (barra.estado === 'Libre' && !canAccess('/barra')) {
+                if (estadoEfectivo === 'Libre' && canAccess('/barra')) openPedido(barra);
+                else if (estadoEfectivo === 'Libre' && !canAccess('/barra')) {
                   toast.error('No tienes acceso al módulo de Barra. Solicita al administrador que habilite el permiso /barra para tu rol.', { icon: '🔒', duration: 4000 });
                 }
-                else if (barra.estado === 'Ocupada' && pedidoActivo && canAccess('/pedidos')) navigate(tenantPath(`/pedidos/${pedidoActivo.id}`));
-                else if (barra.estado === 'Ocupada' && pedidoActivo && !canAccess('/pedidos')) {
+                else if (estadoEfectivo === 'Ocupada' && pedidoActivo && canAccess('/pedidos')) navigate(tenantPath(`/pedidos/${pedidoActivo.id}`));
+                else if (estadoEfectivo === 'Ocupada' && pedidoActivo && !canAccess('/pedidos')) {
                   toast.error('No tienes acceso al módulo de Pedidos. Solicita al administrador que habilite el permiso /pedidos para tu rol.', { icon: '🔒', duration: 4000 });
                 }
               }}
@@ -209,15 +228,15 @@ export default function Barra() {
               {/* Card Header: Number left, Pill right */}
               <div className="mesa-card-header">
                 <div className="mesa-num-big">{numeroFormateado}</div>
-                <div className={`mesa-status-pill badge-${barra.estado.toLowerCase()}`}>
-                  {barra.estado === 'Ocupada' && <User size={13} className="pill-icon-warning" />}
-                  <span>{barra.estado === 'Ocupada' && meseroUsername ? meseroUsername : barra.estado}</span>
+                <div className={`mesa-status-pill badge-${estadoEfectivo.toLowerCase()}`}>
+                  {estadoEfectivo === 'Ocupada' && <User size={13} className="pill-icon-warning" />}
+                  <span>{estadoEfectivo === 'Ocupada' && meseroUsername ? meseroUsername : estadoEfectivo}</span>
                 </div>
               </div>
 
               {/* Card Body: Icon & Capacity */}
               <div className="mesa-card-body">
-                {barra.estado === 'Ocupada' ? (
+                {estadoEfectivo === 'Ocupada' ? (
                   <>
                     <div className="mesa-icon-container icon-ocupada">
                       <Utensils size={30} />
@@ -226,7 +245,7 @@ export default function Barra() {
                       <Users size={14} /> {barra.capacidad} Personas
                     </div>
                   </>
-                ) : barra.estado === 'Libre' ? (
+                ) : estadoEfectivo === 'Libre' ? (
                   <>
                     <div className="mesa-icon-container icon-libre">
                       <Beer size={30} />
@@ -252,7 +271,7 @@ export default function Barra() {
 
               {/* Card Footer: Details / Actions */}
               <div className="mesa-card-footer">
-                {barra.estado === 'Ocupada' ? (
+                {estadoEfectivo === 'Ocupada' ? (
                   <div className="mesa-footer-occupied">
                     <div className="mesa-time-row">
                       <span className="time-label">{horaLlegada ? `Llegó: ${horaLlegada}` : 'Pedido activo'}</span>
@@ -272,7 +291,7 @@ export default function Barra() {
                       </button>
                     )}
                   </div>
-                ) : barra.estado === 'Libre' ? (
+                ) : estadoEfectivo === 'Libre' ? (
                   <div className="mesa-footer-free">
                     {canAccess('/barra') ? (
                       <button

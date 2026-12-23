@@ -1,0 +1,321 @@
+/* ============================================================================
+ * responsive.css — Ajustes centralizados para Tablets y Dispositivos Móviles
+ * ============================================================================ */
+
+/* Backdrop para el menú lateral en móvil/tablet vertical */
+.sidebar-backdrop {
+  display: none;
+}
+
+/* ── Tablets (horizontal y vertical, incl. Xiaomi 8.7" / iPad Mini) ── */
+@media (max-width: 1180px) {
+  /* Mesas y Barra más compactas para ver más tarjetas sin scroll excesivo */
+  .mesas-grid-stitch {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 12px;
+  }
+
+  .mesa-card-stitch {
+    padding: 12px 14px;
+    border-radius: var(--radius);
+  }
+
+  .mesa-card-header {
+    margin-bottom: 8px;
+  }
+
+  .mesa-num-big {
+    font-size: 1.45rem;
+  }
+
+  .mesa-status-pill {
+    padding: 3px 8px;
+    font-size: 0.7rem;
+    max-width: 96px;
+  }
+
+  .mesa-card-body {
+    padding: 4px 0 8px;
+    gap: 6px;
+  }
+
+  .mesa-icon-container {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mesa-icon-container svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mesa-capacity-info {
+    font-size: 0.78rem;
+  }
+
+  .mesa-card-divider {
+    margin: 8px 0;
+  }
+
+  .btn-ver-pedido {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+  }
+
+  .btn-asignar-mesa {
+    font-size: 0.78rem;
+    padding: 2px 6px;
+  }
+
+  /* Modal POS en tablet/móvil: aprovechar todo el espacio disponible */
+  .modal-xl {
+    width: 98%;
+    max-width: 98%;
+    max-height: 94dvh;
+    min-height: 0;
+  }
+
+  .pos-modal-layout {
+    grid-template-columns: 185px 1fr;
+    height: 74dvh;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .pos-products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .pos-product-card {
+    padding: 12px;
+  }
+}
+
+/* ── Móviles y Tablets en modo vertical (<= 768px) ── */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 260px;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease, background 0.3s ease;
+    z-index: 1001;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+    z-index: 1000;
+    animation: fadeIn 0.2s ease;
+  }
+
+  /* En móvil el botón colapsar del sidebar cierra el drawer */
+  .sidebar .collapse-btn {
+    padding: 6px;
+  }
+
+  /* Topbar compacto en una sola línea */
+  .topbar {
+    left: 0 !important;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .topbar-center {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .topbar-title {
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-tenant-badge {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .topbar-btn {
+    padding: 6px 8px;
+  }
+
+  .topbar-btn.btn-switch-user .topbar-btn-label {
+    display: none;
+  }
+
+  /* Grid de mesas en vertical: 2-3 columnas cómodas según ancho */
+  .mesas-grid-stitch {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 10px;
+  }
+
+  .mesas-header-section {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .mesas-title {
+    font-size: 1.3rem;
+  }
+
+  /* Modal POS en vertical: categorías arriba en scroll horizontal */
+  .pos-modal-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: 78dvh;
+    margin: -16px;
+  }
+
+  .pos-sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 8px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .pos-sidebar-header {
+    display: none;
+  }
+
+  .pos-cat-item {
+    border-bottom: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .pos-main-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .pos-search-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .pos-filters {
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .pos-filter-btn {
+    white-space: nowrap;
+    padding: 5px 10px;
+    font-size: 0.75rem;
+  }
+}
+
+/* ── Cuando el teclado virtual está abierto o pantalla con poca altura (ej. tablet horizontal con teclado) ── */
+@media (max-height: 540px) {
+  .modal-overlay {
+    padding: 4px;
+    align-items: flex-start;
+  }
+
+  .modal.modal-xl {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 8px);
+    min-height: 0;
+    border-radius: var(--radius);
+  }
+
+  .modal.modal-xl .modal-header {
+    padding: 8px 14px;
+  }
+
+  .modal.modal-xl .modal-title {
+    font-size: 0.95rem;
+  }
+
+  .modal.modal-xl .modal-body {
+    padding: 10px;
+  }
+
+  .modal.modal-xl .modal-footer {
+    display: none;
+  }
+
+  .pos-modal-layout {
+    height: calc(100dvh - 64px);
+    min-height: 0;
+    margin: -10px;
+    grid-template-columns: 165px 1fr;
+  }
+
+  .pos-sidebar-header {
+    padding: 8px 10px;
+    font-size: 0.68rem;
+  }
+
+  .pos-cat-item {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+
+  .pos-main-header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .pos-count-label {
+    display: none;
+  }
+
+  .pos-products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .pos-product-card {
+    padding: 8px 10px;
+  }
+
+  .pos-prod-desc,
+  .pos-prod-tags {
+    display: none;
+  }
+
+  .pos-prod-name {
+    font-size: 0.88rem;
+    margin-bottom: 4px;
+  }
+
+  .pos-prod-price {
+    font-size: 0.95rem;
+  }
+}
+
+/* Ajuste explícito cuando JS detecta el teclado virtual abierto vía visualViewport */
+.pos-modal-layout.keyboard-active {
+  height: 100%;
+  min-height: 0;
+}

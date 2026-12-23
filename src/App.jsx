@@ -40,6 +40,7 @@ const SuperadminTenantDetail = lazy(() => import('./pages/SuperadminTenantDetail
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 
 import './styles/globals.css';
+import './styles/responsive.css';
 
 // Componente de loading para Suspense
 function PageLoader() {
@@ -91,10 +92,25 @@ function RoleRedirect() {
 
 function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleMenuToggle = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setMobileOpen(v => !v);
+    } else {
+      setCollapsed(v => !v);
+    }
+  };
+
   return (
     <>
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(v => !v)} />
-      <Topbar collapsed={collapsed} onMenuToggle={() => setCollapsed(v => !v)} />
+      <Sidebar
+        collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        onToggle={handleMenuToggle}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+      <Topbar collapsed={collapsed} onMenuToggle={handleMenuToggle} />
       <main className={`main-content ${collapsed ? 'sidebar-collapsed' : ''}`}>
         <Outlet />
       </main>
