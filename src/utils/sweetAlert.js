@@ -37,3 +37,34 @@ export const confirmDialog = async ({
 
   return result.isConfirmed;
 };
+
+/**
+ * Custom informational/error alert dialog powered by SweetAlert2.
+ * Reuses the same theme-aware styling as confirmDialog without extra libraries.
+ */
+export const alertDialog = async ({
+  title = 'Aviso',
+  text = '',
+  confirmButtonText = 'Entendido',
+  icon = 'warning', // 'warning' | 'error' | 'success' | 'info'
+  isDanger = false,
+}) => {
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+
+  await Swal.fire({
+    title,
+    text,
+    icon,
+    showCancelButton: false,
+    confirmButtonText,
+    confirmButtonColor: isDanger ? '#ef4444' : '#f97316',
+    background: isDark ? '#132735' : '#ffffff',
+    color: isDark ? '#f8fafc' : '#0f172a',
+    borderRadius: '16px',
+    customClass: {
+      popup: 'swal2-responsive-popup',
+      title: 'swal2-responsive-title',
+      confirmButton: 'swal2-responsive-btn',
+    },
+  });
+};

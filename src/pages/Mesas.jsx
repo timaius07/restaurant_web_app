@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -7,13 +7,13 @@ import { Plus, Edit2, Trash2, Users, Utensils, HandPlatter, User } from 'lucide-
 import Modal from '../components/ui/Modal';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import toast from 'react-hot-toast';
-import { confirmDialog } from '../utils/sweetAlert';
+import { confirmDialog, alertDialog } from '../utils/sweetAlert';
 import './Mesas.css';
 
 const ESTADOS = ['Libre', 'Ocupada', 'Reservada'];
 
 export default function Mesas() {
-  const { mesas, addMesa, updateMesa, deleteMesa, crearPedido, pedidos, clientes, usuarios } = useApp();
+  const { mesas, addMesa, updateMesa, deleteMesa, crearPedido, pedidos, clientes, usuarios, syncOperationalData } = useApp();
   const { user, hasRole, canAccess } = useAuth();
   const { tenantPath } = useTenant();
   const navigate = useNavigate();
@@ -26,7 +26,28 @@ export default function Mesas() {
 
   const openAdd = () => { setForm({ numeroMesa: '', capacidad: 2, estado: 'Libre' }); setModal('add'); };
   const openEdit = (m) => { setSelected(m); setForm({ numeroMesa: m.numeroMesa, capacidad: m.capacidad, estado: m.estado }); setModal('edit'); };
-  const openPedido = (m) => { setSelected(m); setPedidoForm({ clienteId: clientes[0]?.id || '' }); setModal('pedido'); };
+  useEffect(() => {
+    syncOperationalData();
+  }, [syncOperationalData]);
+
+  const openPedido = async (m) => {
+    const fresh = await syncOperationalData();
+    const freshMesa = fresh?.mesas?.find(item => Number(item.id) === Number(m.id)) || m;
+    const activeOrder = fresh?.pedidos?.find(
+      p => Number(p.mesaId) === Number(m.id) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado)
+    );
+    if (freshMesa.estado === 'Ocupada' || activeOrder) {
+      await alertDialog({
+        title: `Mesa ${freshMesa.numeroMesa} ocupada`,
+        text: 'Esta mesa ya tiene un pedido activo en otro dispositivo. Se ha actualizado el estado en pantalla.',
+        icon: 'warning',
+      });
+      return;
+    }
+    setSelected(freshMesa);
+    setPedidoForm({ clienteId: clientes[0]?.id || '' });
+    setModal('pedido');
+  };
 
   const handleSave = async () => {
     if (!form.numeroMesa) return toast.error('Ingresá el número de mesa');
@@ -55,19 +76,43 @@ export default function Mesas() {
   };
 
   const handleCrearPedido = async () => {
-    const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId);
-    toast.success(`Pedido abierto en Mesa ${selected.numeroMesa}`);
-    setModal(null);
-    navigate(tenantPath(`/pedidos/${pedido.id}`));
+    try {
+      const pedido = await crearPedido(selected.id, user.id, pedidoForm.clienteId);
+      toast.success(`Pedido abierto en Mesa ${selected.numeroMesa}`);
+      setModal(null);
+      navigate(tenantPath(`/pedidos/${pedido.id}`));
+    } catch (err) {
+      if (err.status === 409) {
+        setModal(null);
+        await syncOperationalData();
+        await alertDialog({
+          title: `Mesa ${selected.numeroMesa} ocupada`,
+          text: err.message || 'Esta mesa ya tiene un pedido activo. Se actualizó el estado en pantalla.',
+          icon: 'warning',
+        });
+        return;
+      }
+      await alertDialog({
+        title: 'No se pudo abrir el pedido',
+        text: err.message || 'Ocurrió un error al crear el pedido. Intenta nuevamente.',
+        icon: 'error',
+        isDanger: true,
+      });
+    }
   };
+
+  const getPedidoActivo = (mesaId) =>
+    pedidos.find(p => Number(p.mesaId) === Number(mesaId) && ['Abierto', 'Preparando', 'Servido'].includes(p.estado));
+
+  const getEffectiveEstado = (mesa) => (getPedidoActivo(mesa.id) ? 'Ocupada' : mesa.estado);
 
   const mesasActivas = mesas.filter(m => m.activo !== 0 && m.activo !== false);
   const sorted = [...mesasActivas].sort((a, b) => a.numeroMesa - b.numeroMesa);
-  const filteredMesas = sorted.filter(m => filterEstado === 'Todas' || m.estado === filterEstado);
+  const filteredMesas = sorted.filter(m => filterEstado === 'Todas' || getEffectiveEstado(m) === filterEstado);
 
-  const countLibres = mesasActivas.filter(m => m.estado === 'Libre').length;
-  const countOcupadas = mesasActivas.filter(m => m.estado === 'Ocupada').length;
-  const countReservadas = mesasActivas.filter(m => m.estado === 'Reservada').length;
+  const countLibres = mesasActivas.filter(m => getEffectiveEstado(m) === 'Libre').length;
+  const countOcupadas = mesasActivas.filter(m => getEffectiveEstado(m) === 'Ocupada').length;
+  const countReservadas = mesasActivas.filter(m => getEffectiveEstado(m) === 'Reservada').length;
 
   return (
     <div className="page-container animate-fade">
@@ -122,7 +167,8 @@ export default function Mesas() {
       {/* Mesas Grid */}
       <div className="mesas-grid-stitch">
         {filteredMesas.map(mesa => {
-          const pedidoActivo = pedidos.find(p => p.mesaId === mesa.id && ['Abierto', 'Preparando', 'Servido'].includes(p.estado));
+          const pedidoActivo = getPedidoActivo(mesa.id);
+          const estadoEfectivo = pedidoActivo ? 'Ocupada' : mesa.estado;
           
           let horaLlegada = null;
           let minutosTranscurridos = null;
@@ -134,7 +180,7 @@ export default function Mesas() {
           }
 
           const mesero = pedidoActivo
-            ? usuarios.find(u => u.id === pedidoActivo.usuarioId)
+            ? usuarios.find(u => Number(u.id) === Number(pedidoActivo.usuarioId))
             : null;
           const meseroNombre = mesero?.username || null;
 
@@ -143,14 +189,14 @@ export default function Mesas() {
           return (
             <div
               key={mesa.id}
-              className={`mesa-card-stitch estado-${mesa.estado.toLowerCase()}`}
+              className={`mesa-card-stitch estado-${estadoEfectivo.toLowerCase()}`}
               onClick={() => {
-                if (mesa.estado === 'Libre' && canAccess('/mesas')) openPedido(mesa);
-                else if (mesa.estado === 'Libre' && !canAccess('/mesas')) {
+                if (estadoEfectivo === 'Libre' && canAccess('/mesas')) openPedido(mesa);
+                else if (estadoEfectivo === 'Libre' && !canAccess('/mesas')) {
                   toast.error('No tienes acceso al módulo de Mesas. Solicita al administrador que habilite el permiso /mesas para tu rol.', { icon: '🔒', duration: 4000 });
                 }
-                else if (mesa.estado === 'Ocupada' && pedidoActivo && canAccess('/pedidos')) navigate(tenantPath(`/pedidos/${pedidoActivo.id}`));
-                else if (mesa.estado === 'Ocupada' && pedidoActivo && !canAccess('/pedidos')) {
+                else if (estadoEfectivo === 'Ocupada' && pedidoActivo && canAccess('/pedidos')) navigate(tenantPath(`/pedidos/${pedidoActivo.id}`));
+                else if (estadoEfectivo === 'Ocupada' && pedidoActivo && !canAccess('/pedidos')) {
                   toast.error('No tienes acceso al módulo de Pedidos. Solicita al administrador que habilite el permiso /pedidos para tu rol.', { icon: '🔒', duration: 4000 });
                 }
               }}
@@ -158,15 +204,15 @@ export default function Mesas() {
               {/* Card Header: Number left, Pill right */}
               <div className="mesa-card-header">
                 <div className="mesa-num-big">{numeroFormateado}</div>
-                <div className={`mesa-status-pill badge-${mesa.estado.toLowerCase()}`}>
-                  {mesa.estado === 'Ocupada' && <User size={13} className="pill-icon-warning" />}
-                  <span>{mesa.estado === 'Ocupada' && meseroNombre ? meseroNombre : mesa.estado}</span>
+                <div className={`mesa-status-pill badge-${estadoEfectivo.toLowerCase()}`}>
+                  {estadoEfectivo === 'Ocupada' && <User size={13} className="pill-icon-warning" />}
+                  <span>{estadoEfectivo === 'Ocupada' && meseroNombre ? meseroNombre : estadoEfectivo}</span>
                 </div>
               </div>
 
               {/* Card Body: Icon & Capacity */}
               <div className="mesa-card-body">
-                {mesa.estado === 'Ocupada' ? (
+                {estadoEfectivo === 'Ocupada' ? (
                   <>
                     <div className="mesa-icon-container icon-ocupada">
                       <Utensils size={30} />
@@ -175,7 +221,7 @@ export default function Mesas() {
                       <Users size={14} /> {mesa.capacidad} Personas
                     </div>
                   </>
-                ) : mesa.estado === 'Libre' ? (
+                ) : estadoEfectivo === 'Libre' ? (
                   <>
                     <div className="mesa-icon-container icon-libre">
                       <HandPlatter size={30} />
@@ -201,7 +247,7 @@ export default function Mesas() {
 
               {/* Card Footer: Details / Actions */}
               <div className="mesa-card-footer">
-                {mesa.estado === 'Ocupada' ? (
+                {estadoEfectivo === 'Ocupada' ? (
                   <div className="mesa-footer-occupied">
                     <div className="mesa-time-row">
                       <span className="time-label">{horaLlegada ? `Llegó: ${horaLlegada}` : 'Pedido activo'}</span>
@@ -221,7 +267,7 @@ export default function Mesas() {
                       </button>
                     )}
                   </div>
-                ) : mesa.estado === 'Libre' ? (
+                ) : estadoEfectivo === 'Libre' ? (
                   <div className="mesa-footer-free">
                     {canAccess('/mesas') ? (
                       <button

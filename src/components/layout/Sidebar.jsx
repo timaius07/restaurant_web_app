@@ -48,7 +48,7 @@ const FIXED_ROUTE_ORDER = [
   '/cocina',
 ];
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default function Sidebar({ collapsed, mobileOpen = false, onToggle, onCloseMobile }) {
   const { user, logout } = useAuth();
   const { settings } = useApp();
   const { tenantPath, tenantInfo } = useTenant();
@@ -66,50 +66,62 @@ export default function Sidebar({ collapsed, onToggle }) {
 
   const restaurantName = settings?.nombreRestaurante || tenantInfo?.nombre || 'Sistema de Comandas';
 
+  const showExpanded = mobileOpen || !collapsed;
+
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-      {/* Logo */}
-      <div className="sidebar-logo">
-        {!collapsed && (
-          <div className="logo-text">
-            <img src={iconoTicoMenu} alt="TicoMenu" className="logo-icon-img" />
-            <div>
-              <div className="logo-name">{restaurantName}</div>
-              <div className="logo-sub">Sistema de Comandas</div>
+    <>
+      {mobileOpen && (
+        <div className="sidebar-backdrop" onClick={onCloseMobile} aria-hidden="true" />
+      )}
+      <aside className={`sidebar ${collapsed && !mobileOpen ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        {/* Logo */}
+        <div className="sidebar-logo">
+          {showExpanded && (
+            <div className="logo-text">
+              <img src={iconoTicoMenu} alt="TicoMenu" className="logo-icon-img" />
+              <div>
+                <div className="logo-name">{restaurantName}</div>
+                <div className="logo-sub">Sistema de Comandas</div>
+              </div>
             </div>
-          </div>
-        )}
-        {collapsed && (
-          <img src={iconoTicoMenu} alt="TicoMenu" className="logo-icon-img logo-icon-only-img" />
-        )}
-        <button className="collapse-btn" onClick={onToggle}>
-          {collapsed ? <ChevronRight size={16}/> : <ChevronLeft size={16}/>}
+          )}
+          {!showExpanded && (
+            <img src={iconoTicoMenu} alt="TicoMenu" className="logo-icon-img logo-icon-only-img" />
+          )}
+          <button
+            className="collapse-btn"
+            onClick={() => (mobileOpen && onCloseMobile ? onCloseMobile() : onToggle())}
+            aria-label={mobileOpen ? 'Cerrar menú' : 'Alternar menú'}
+          >
+            {!showExpanded ? <ChevronRight size={16}/> : <ChevronLeft size={16}/>}
+          </button>
+        </div>
+
+
+        {/* Nav */}
+        <nav className="sidebar-nav">
+          {items.map(({ to, icon: Icon, label }) => {
+            const destination = tenantPath(to);
+            return (
+              <NavLink
+                key={to}
+                to={destination}
+                onClick={() => { if (mobileOpen && onCloseMobile) onCloseMobile(); }}
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <Icon size={18} />
+                {showExpanded && <span>{label}</span>}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Logout */}
+        <button className="logout-btn" onClick={() => { if (mobileOpen && onCloseMobile) onCloseMobile(); logout(); }}>
+          <LogOut size={18} />
+          {showExpanded && <span>Cerrar Sesión</span>}
         </button>
-      </div>
-
-
-      {/* Nav */}
-      <nav className="sidebar-nav">
-        {items.map(({ to, icon: Icon, label }) => {
-          const destination = tenantPath(to);
-          return (
-            <NavLink
-              key={to}
-              to={destination}
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <Icon size={18} />
-              {!collapsed && <span>{label}</span>}
-            </NavLink>
-          );
-        })}
-      </nav>
-
-      {/* Logout */}
-      <button className="logout-btn" onClick={logout}>
-        <LogOut size={18} />
-        {!collapsed && <span>Cerrar Sesión</span>}
-      </button>
-    </aside>
+      </aside>
+    </>
   );
 }

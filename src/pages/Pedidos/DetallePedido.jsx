@@ -36,6 +36,9 @@ export default function DetallePedido() {
   const [addForm, setAddForm] = useState({ productoId: '', cantidad: 1 });
   const [productoCantidades, setProductoCantidades] = useState({});
   const notasTimeouts = useRef({});
+  const posSearchInputRef = useRef(null);
+  const [viewportHeight, setViewportHeight] = useState(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   
   const [localDetalles, setLocalDetalles] = useState(null);
   const [cargandoDetalles, setCargandoDetalles] = useState(false);
@@ -114,6 +117,25 @@ export default function DetallePedido() {
       setLocalDetalles(null);
     }
   }, [id, pedido, detallePedidos, localDetalles, cargandoDetalles]);
+
+  useEffect(() => {
+    if (!showAddModal || typeof window === 'undefined' || !window.visualViewport) {
+      setKeyboardOpen(false);
+      setViewportHeight(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    const handleResize = () => {
+      const isKb = vv.height < window.innerHeight * 0.78;
+      setKeyboardOpen(isKb);
+      setViewportHeight(isKb ? Math.max(180, Math.floor(vv.height - 68)) : null);
+    };
+
+    handleResize();
+    vv.addEventListener('resize', handleResize);
+    return () => vv.removeEventListener('resize', handleResize);
+  }, [showAddModal]);
 
   const todosDetallesContext = detallePedidos.filter(d => Number(d.pedidoId) === Number(id));
   const todosDetalles = localDetalles !== null ? localDetalles : todosDetallesContext;
@@ -259,7 +281,7 @@ export default function DetallePedido() {
       cancelButtonText: 'Volver'
     });
     if (!confirmed) return;
-    cancelarPedido(id);
+    await cancelarPedido(id);
     toast.error('Pedido cancelado');
     navigate(tenantPath('/pedidos'));
   };
@@ -509,7 +531,10 @@ export default function DetallePedido() {
           size="xl"
           footer={<button className="btn btn-secondary" onClick={() => setShowAddModal(false)}>Cerrar</button>}
         >
-          <div className="pos-modal-layout">
+          <div
+            className={`pos-modal-layout ${keyboardOpen ? 'keyboard-active' : ''}`}
+            style={viewportHeight ? { height: `${viewportHeight}px` } : undefined}
+          >
             {/* Sidebar */}
             <div className="pos-sidebar">
               <div className="pos-sidebar-header">Categorías del Menú ({productos.length})</div>
@@ -543,10 +568,29 @@ export default function DetallePedido() {
                   <div className="pos-search-input">
                     <Search size={16} />
                     <input
+                      ref={posSearchInputRef}
+                      type="search"
+                      enterKeyHint="search"
                       placeholder="Buscar por nombre, descripción..."
                       value={posSearch}
                       onChange={e => setPosSearch(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          posSearchInputRef.current?.blur();
+                        }
+                      }}
                     />
+                    {posSearch && (
+                      <button
+                        type="button"
+                        className="pos-search-clear"
+                        aria-label="Limpiar búsqueda"
+                        onClick={() => setPosSearch('')}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </div>
                   <div className="pos-filters">
                     {['Todos', 'Populares', 'Vegetariano', 'Sin Gluten'].map(f => (
@@ -561,7 +605,7 @@ export default function DetallePedido() {
                     ))}
                   </div>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                <div className="pos-count-label" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   Mostrando {prodsFiltrados.length} de {productos.length} productos
                 </div>
               </div>
