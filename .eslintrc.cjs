@@ -1,6 +1,12 @@
 module.exports = {
   root: true,
   env: { browser: true, es2020: true },
+  globals: {
+    __APP_VERSION__: 'readonly',
+    __APP_COMMIT__: 'readonly',
+    __APP_BRANCH__: 'readonly',
+    __APP_BUILD_TIME__: 'readonly',
+  },
   extends: [
     'eslint:recommended',
     'plugin:react/recommended',

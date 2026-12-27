@@ -1,9 +1,52 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { execSync } from 'node:child_process'
+import fs from 'node:fs'
 import { infisicalPlugin } from './infisical.plugin.js'
+
+function getBuildMetadata() {
+  let version = '0.0.0'
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf-8'))
+    version = pkg.version || '0.0.0'
+  } catch { /* ignore */ }
+
+  let commit = process.env.VERCEL_GIT_COMMIT_SHA ? process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : ''
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+    } catch {
+      commit = 'unknown'
+    }
+  }
+
+  let branch = process.env.VERCEL_GIT_COMMIT_REF || ''
+  if (!branch) {
+    try {
+      branch = execSync('git rev-parse --abbrev-ref HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+    } catch {
+      branch = 'unknown'
+    }
+  }
+
+  return {
+    version,
+    commit,
+    branch,
+    buildTime: new Date().toISOString(),
+  }
+}
+
+const buildMeta = getBuildMetadata()
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(buildMeta.version),
+    __APP_COMMIT__: JSON.stringify(buildMeta.commit),
+    __APP_BRANCH__: JSON.stringify(buildMeta.branch),
+    __APP_BUILD_TIME__: JSON.stringify(buildMeta.buildTime),
+  },
   server: {
     port: 5173,
     hmr: {

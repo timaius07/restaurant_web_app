@@ -181,6 +181,11 @@ function RootRoute() {
 }
 
 export default function App() {
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
+  const appCommit = typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : 'unknown';
+  const appBranch = typeof __APP_BRANCH__ !== 'undefined' ? __APP_BRANCH__ : 'unknown';
+  const appBuildTime = typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '';
+
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <TenantAuthProvider>
@@ -213,6 +218,18 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
+            <footer
+              id="app-build-info"
+              hidden
+              aria-hidden="true"
+              style={{ display: 'none' }}
+              data-version={appVersion}
+              data-commit={appCommit}
+              data-branch={appBranch}
+              data-build-time={appBuildTime}
+            >
+              {`v${appVersion} (${appCommit}) · ${appBranch} · ${appBuildTime}`}
+            </footer>
           </AppProvider>
         </AuthProvider>
       </TenantAuthProvider>
