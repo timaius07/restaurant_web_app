@@ -33,6 +33,7 @@ export default function Configuracion() {
   const [isSaving, setIsSaving] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const initializedRef = useRef(false);
+  const initialDataRef = useRef(null);
 
   const handleRevokeTerminals = async () => {
     const confirmed = await confirmDialog({
@@ -63,7 +64,7 @@ export default function Configuracion() {
 
   useEffect(() => {
     if (settings && !initializedRef.current) {
-      setFormData({
+      const initialValues = {
         nombreRestaurante: settings.nombreRestaurante || '',
         razonSocial: settings.razonSocial || '',
         cedulaJuridica: settings.cedulaJuridica || '',
@@ -80,7 +81,9 @@ export default function Configuracion() {
         cargar_servicio_mesa: settings.cargar_servicio_mesa || false,
         regimenSimplificado: settings.regimenSimplificado !== undefined ? settings.regimenSimplificado : true,
         tema: settings.tema || 'dark'
-      });
+      };
+      setFormData(initialValues);
+      initialDataRef.current = initialValues;
       if (settings.nombreRestaurante) {
         initializedRef.current = true;
       }
@@ -90,6 +93,9 @@ export default function Configuracion() {
   useEffect(() => {
     if (settings?.tema) {
       setFormData(prev => (prev.tema !== settings.tema ? { ...prev, tema: settings.tema } : prev));
+      if (initialDataRef.current) {
+        initialDataRef.current.tema = settings.tema;
+      }
     }
   }, [settings?.tema]);
 
@@ -98,8 +104,33 @@ export default function Configuracion() {
     setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
+  const getChangedFields = () => {
+    const baseline = initialDataRef.current;
+    if (!baseline) return formData;
+
+    const changes = {};
+    for (const key of Object.keys(formData)) {
+      const currentVal = formData[key];
+      const initialVal = baseline[key];
+      if (typeof currentVal === 'boolean' || typeof initialVal === 'boolean') {
+        if (Boolean(currentVal) !== Boolean(initialVal)) {
+          changes[key] = currentVal;
+        }
+      } else if (String(currentVal ?? '') !== String(initialVal ?? '')) {
+        changes[key] = currentVal;
+      }
+    }
+    return changes;
+  };
+
   const handleGuardarCambios = async (e) => {
     if (e) e.preventDefault();
+
+    const changedFields = getChangedFields();
+    if (Object.keys(changedFields).length === 0) {
+      toast('No hay cambios pendientes para guardar');
+      return;
+    }
 
     const confirmed = await confirmDialog({
       title: '¿Guardar cambios de configuración?',
@@ -114,7 +145,8 @@ export default function Configuracion() {
 
     setIsSaving(true);
     try {
-      await updateSettings(formData);
+      await updateSettings(changedFields);
+      initialDataRef.current = { ...formData };
     } catch (err) {
       console.error('Error al guardar configuración:', err);
     } finally {
