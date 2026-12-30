@@ -69,8 +69,34 @@ export function AppProvider({ children }) {
     const uiSettings = storage.get('ui_settings') || UI_SETTINGS_DEFAULT;
     return { ...BUSINESS_SETTINGS_DEFAULT, ...uiSettings };
   });
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const settingsLoadedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const syncInFlightRef = useRef(false);
+
+  // Carga datos estáticos (usuarios, configuración) que solo necesita el Admin una vez al iniciar sesión.
+  const loadStaticData = useCallback(async (userRutas) => {
+    const rutas = userRutas || [];
+    try {
+      const [cfg, usr] = await Promise.all([
+        rutas.includes('/configuracion') ? api.get('/configuracion').catch(() => null) : Promise.resolve(null),
+        rutas.includes('/usuarios')      ? api.get('/usuarios').catch(() => null)      : Promise.resolve(null),
+      ]);
+
+      if (usr) setUsuarios(usr);
+
+      if (cfg) {
+        // Configuración de negocio de la base de datos con fallback a valores por defecto
+        const mergedSettings = { ...BUSINESS_SETTINGS_DEFAULT, ...cfg };
+        const uiSettings = storage.get('ui_settings') || UI_SETTINGS_DEFAULT;
+        setSettingsState({ ...mergedSettings, ...uiSettings });
+        setSettingsLoaded(true);
+        settingsLoadedRef.current = true;
+      }
+    } catch (err) {
+      logError(err, { context: 'AppContext_reloadStatic' });
+    }
+  }, []);
 
   // Sincronización ligera de datos operativos en tiempo real (mesas, barras, pedidos y detalles activos)
   const syncOperationalData = useCallback(async () => {
@@ -95,6 +121,9 @@ export function AppProvider({ children }) {
       } else {
         setDetallePedidos([]);
       }
+      if (!settingsLoadedRef.current && user?.rutas?.includes('/configuracion')) {
+        loadStaticData(user.rutas);
+      }
       return { mesas: m, barras: b, pedidos: ped };
     } catch (err) {
       logError(err, { context: 'AppContext_syncOperationalData' });
@@ -102,7 +131,7 @@ export function AppProvider({ children }) {
     } finally {
       syncInFlightRef.current = false;
     }
-  }, [user]);
+  }, [user, loadStaticData]);
 
   // Carga los datos operativos que se refrescan periódicamente (pedidos, mesas, etc.)
   // NO incluye usuarios ni configuración — esos se cargan por separado al iniciar sesión.
@@ -152,28 +181,6 @@ export function AppProvider({ children }) {
     }
   }, [user]);
 
-  // Carga datos estáticos (usuarios, configuración) que solo necesita el Admin una vez al iniciar sesión.
-  const loadStaticData = useCallback(async (userRutas) => {
-    const rutas = userRutas || [];
-    try {
-      const [cfg, usr] = await Promise.all([
-        rutas.includes('/configuracion') ? api.get('/configuracion').catch(() => null) : Promise.resolve(null),
-        rutas.includes('/usuarios')      ? api.get('/usuarios').catch(() => null)      : Promise.resolve(null),
-      ]);
-
-      if (usr) setUsuarios(usr);
-
-      if (cfg) {
-        // Configuración de negocio de la base de datos con fallback a valores por defecto
-        const mergedSettings = { ...BUSINESS_SETTINGS_DEFAULT, ...cfg };
-        const uiSettings = storage.get('ui_settings') || UI_SETTINGS_DEFAULT;
-        setSettingsState({ ...mergedSettings, ...uiSettings });
-      }
-    } catch (err) {
-      logError(err, { context: 'AppContext_reloadStatic' });
-    }
-  }, []);
-
   useEffect(() => {
     if (!storage.get('ui_settings')) storage.set('ui_settings', UI_SETTINGS_DEFAULT);
     if (user) {
@@ -191,6 +198,10 @@ export function AppProvider({ children }) {
       setMetodosPago([]);
       setUsuarios([]);
       setDashboardStats(null);
+      setSettingsLoaded(false);
+      settingsLoadedRef.current = false;
+      const uiSettings = storage.get('ui_settings') || UI_SETTINGS_DEFAULT;
+      setSettingsState({ ...BUSINESS_SETTINGS_DEFAULT, ...uiSettings });
       setLoading(false);
     }
   }, [user, reload, loadStaticData]);
@@ -579,7 +590,7 @@ export function AppProvider({ children }) {
   return (
     <AppContext.Provider value={{
       mesas, barras, categorias, productos, clientes, pedidos,
-      detallePedidos, metodosPago, usuarios, settings, loading,
+      detallePedidos, metodosPago, usuarios, settings, settingsLoaded, loading,
       dashboardStats,
       addMesa, updateMesa, deleteMesa, setMesaEstado,
       addBarra, updateBarra, deleteBarra, setBarraEstado,
