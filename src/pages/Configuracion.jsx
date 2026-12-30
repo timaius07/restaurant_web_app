@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { Save, Check, ShieldAlert, LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../services/apiService';
@@ -11,7 +12,8 @@ const MONEDAS = ['CRC', 'USD'];
 const TEMAS = [{ v:'dark', l:'🌙 Oscuro' }, { v:'light', l:'☀️ Claro' }];
 
 export default function Configuracion() {
-  const { settings, updateSettings } = useApp();
+  const { settings, settingsLoaded, updateSettings, loadStaticData } = useApp();
+  const { user } = useAuth();
   const [formData, setFormData] = useState({
     nombreRestaurante: '',
     razonSocial: '',
@@ -63,7 +65,13 @@ export default function Configuracion() {
   };
 
   useEffect(() => {
-    if (settings && !initializedRef.current) {
+    if (!settingsLoaded && user?.rutas) {
+      loadStaticData(user.rutas);
+    }
+  }, [settingsLoaded, user?.rutas, loadStaticData]);
+
+  useEffect(() => {
+    if (settingsLoaded && settings && !initializedRef.current) {
       const initialValues = {
         nombreRestaurante: settings.nombreRestaurante || '',
         razonSocial: settings.razonSocial || '',
@@ -84,11 +92,9 @@ export default function Configuracion() {
       };
       setFormData(initialValues);
       initialDataRef.current = initialValues;
-      if (settings.nombreRestaurante) {
-        initializedRef.current = true;
-      }
+      initializedRef.current = true;
     }
-  }, [settings]);
+  }, [settings, settingsLoaded]);
 
   useEffect(() => {
     if (settings?.tema) {
